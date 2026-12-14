@@ -114,32 +114,37 @@ def compute_engineered_preview(inputs: dict[str, Any]) -> tuple[float, float]:
 
 
 def make_risk_gauge(prob: float, threshold: float = 0.39) -> go.Figure:
-    """Create a compact Plotly probability gauge with locked threshold marker."""
+    """Create a compact dark-themed Plotly probability gauge with locked threshold marker."""
     pct = prob * 100.0
     thr_pct = threshold * 100.0
-    bar_color = "#C44E52" if prob >= threshold else "#2E8B57"
+    bar_color = "#F87171" if prob >= threshold else "#34D399"
 
     fig = go.Figure(
         go.Indicator(
             mode="gauge+number",
             value=pct,
-            number={"suffix": "%", "valueformat": ".2f", "font": {"size": 30}},
+            number={"suffix": "%", "valueformat": ".2f", "font": {"size": 30, "color": "#F9FAFB"}},
             title={
                 "text": f"Failure Risk Score (Threshold: {thr_pct:.0f}%)",
-                "font": {"size": 14, "color": "#1E293B"},
+                "font": {"size": 14, "color": "#F9FAFB"},
             },
             gauge={
-                "axis": {"range": [0, 100], "ticksuffix": "%", "tickfont": {"size": 11}},
+                "axis": {
+                    "range": [0, 100],
+                    "ticksuffix": "%",
+                    "tickfont": {"size": 11, "color": "#9CA3AF"},
+                    "tickcolor": "#4B5563",
+                },
                 "bar": {"color": bar_color, "thickness": 0.7},
-                "bgcolor": "#FFFFFF",
+                "bgcolor": "#1F2937",
                 "borderwidth": 1,
-                "bordercolor": "#E2E8F0",
+                "bordercolor": "#263445",
                 "steps": [
-                    {"range": [0, thr_pct], "color": "#E6F4EA"},
-                    {"range": [thr_pct, 100], "color": "#FCE8E6"},
+                    {"range": [0, thr_pct], "color": "rgba(52, 211, 153, 0.16)"},
+                    {"range": [thr_pct, 100], "color": "rgba(248, 113, 113, 0.16)"},
                 ],
                 "threshold": {
-                    "line": {"color": "#1E293B", "width": 3},
+                    "line": {"color": "#F9FAFB", "width": 3},
                     "thickness": 0.85,
                     "value": thr_pct,
                 },
@@ -147,18 +152,20 @@ def make_risk_gauge(prob: float, threshold: float = 0.39) -> go.Figure:
         )
     )
     fig.update_layout(
+        template="plotly_dark",
         height=230,
         margin=dict(l=20, r=20, t=42, b=8),
         paper_bgcolor="rgba(0,0,0,0)",
+        font=dict(color="#F9FAFB"),
     )
     return fig
 
 
 def make_shap_bar_chart(contrib_df: pd.DataFrame) -> go.Figure:
-    """Create a horizontal Plotly bar chart of local SHAP feature contributions."""
+    """Create a dark-themed horizontal Plotly bar chart of local SHAP contributions."""
     ordered = contrib_df.sort_values("Abs SHAP", ascending=True)
     vals = ordered["SHAP Value"].tolist()
-    colors = ["#C44E52" if v >= 0 else "#1F4E79" for v in vals]
+    colors = ["#F87171" if v >= 0 else "#2DD4BF" for v in vals]
 
     min_v = min(0.0, min(vals))
     max_v = max(0.0, max(vals))
@@ -173,6 +180,7 @@ def make_shap_bar_chart(contrib_df: pd.DataFrame) -> go.Figure:
             marker_color=colors,
             text=[f"{v:+.4f}" for v in vals],
             textposition="outside",
+            textfont=dict(color="#F9FAFB"),
             cliponaxis=False,
             hovertemplate=(
                 "<b>%{y}</b><br>"
@@ -182,29 +190,32 @@ def make_shap_bar_chart(contrib_df: pd.DataFrame) -> go.Figure:
             customdata=ordered["Feature Value"],
         )
     )
-    fig.add_vline(x=0, line_width=1.5, line_color="#64748B")
+    fig.add_vline(x=0, line_width=1.5, line_color="#9CA3AF")
     fig.update_layout(
+        template="plotly_dark",
         title=dict(
-            text="Local SHAP Contributions (Red = Increases Risk, Blue = Lowers Risk)",
-            font=dict(size=14, color="#1E293B"),
+            text="Local SHAP Contributions (Red = Increases Risk, Teal = Lowers Risk)",
+            font=dict(size=14, color="#F9FAFB"),
         ),
         xaxis=dict(
             title="SHAP Value (Probability Shift)",
             range=[min_v - pad, max_v + pad],
             zeroline=False,
-            gridcolor="#F1F5F9",
+            gridcolor="#263445",
+            tickfont=dict(color="#9CA3AF"),
         ),
-        yaxis=dict(title="", automargin=True),
+        yaxis=dict(title="", automargin=True, tickfont=dict(color="#F9FAFB")),
         height=370,
         margin=dict(l=10, r=24, t=44, b=28),
         paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="#FFFFFF",
+        plot_bgcolor="#1F2937",
+        font=dict(color="#F9FAFB"),
     )
     return fig
 
 
 def make_cv_comparison_chart(cv_rows: list[dict[str, Any]]) -> go.Figure:
-    """Create an interactive grouped bar chart comparing 5-fold CV metrics."""
+    """Create a dark-themed interactive grouped bar chart comparing 5-fold CV metrics."""
     df = pd.DataFrame(cv_rows).copy()
     df["display_model"] = df["model"].replace(
         {"RandomForest (unweighted)": "★ RandomForest (unweighted) [Selected]"}
@@ -212,10 +223,10 @@ def make_cv_comparison_chart(cv_rows: list[dict[str, Any]]) -> go.Figure:
 
     fig = go.Figure()
     metrics = [
-        ("pr_auc_mean", "PR-AUC", "#1F4E79"),
-        ("f1_mean", "F1-score", "#2E8B57"),
-        ("recall_mean", "Recall", "#C44E52"),
-        ("precision_mean", "Precision", "#D97706"),
+        ("pr_auc_mean", "PR-AUC", "#2DD4BF"),
+        ("f1_mean", "F1-score", "#34D399"),
+        ("recall_mean", "Recall", "#F87171"),
+        ("precision_mean", "Precision", "#60A5FA"),
     ]
     for col, label, color in metrics:
         fig.add_trace(
@@ -230,24 +241,38 @@ def make_cv_comparison_chart(cv_rows: list[dict[str, Any]]) -> go.Figure:
         )
 
     fig.update_layout(
+        template="plotly_dark",
         barmode="group",
         title=dict(
             text="5-Fold Stratified Cross-Validation Comparison (Training Set)",
-            font=dict(size=15, color="#1E293B"),
+            font=dict(size=15, color="#F9FAFB"),
         ),
-        xaxis=dict(title="Mean Score across 5 Folds", range=[0, 1.05], gridcolor="#F1F5F9"),
-        yaxis=dict(autorange="reversed", automargin=True),
+        xaxis=dict(
+            title="Mean Score across 5 Folds",
+            range=[0, 1.05],
+            gridcolor="#263445",
+            tickfont=dict(color="#9CA3AF"),
+        ),
+        yaxis=dict(autorange="reversed", automargin=True, tickfont=dict(color="#F9FAFB")),
         height=420,
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.02,
+            xanchor="right",
+            x=1,
+            font=dict(color="#F9FAFB"),
+        ),
         margin=dict(l=10, r=20, t=68, b=28),
         paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="#FFFFFF",
+        plot_bgcolor="#1F2937",
+        font=dict(color="#F9FAFB"),
     )
     return fig
 
 
 def make_confusion_matrix_chart(cm: dict[str, int], threshold: float = 0.39) -> go.Figure:
-    """Create an annotated Plotly heatmap for the test confusion matrix."""
+    """Create a dark-themed annotated Plotly heatmap for the test confusion matrix."""
     z = [[cm["tn"], cm["fp"]], [cm["fn"], cm["tp"]]]
     labels = [
         [f"TN: {cm['tn']}", f"FP: {cm['fp']}"],
@@ -260,20 +285,23 @@ def make_confusion_matrix_chart(cm: dict[str, int], threshold: float = 0.39) -> 
             y=["Actual Normal (0)", "Actual Failure (1)"],
             text=labels,
             texttemplate="%{text}",
-            textfont={"size": 14},
-            colorscale="Blues",
+            textfont={"size": 14, "color": "#F9FAFB"},
+            colorscale=[[0.0, "#1F2937"], [0.5, "#1E3A5F"], [1.0, "#0F766E"]],
             showscale=False,
         )
     )
     fig.update_layout(
+        template="plotly_dark",
         title=dict(
             text=f"Test Confusion Matrix (n = {sum(cm.values()):,}, Threshold = {threshold:.2f})",
-            font=dict(size=14, color="#1E293B"),
+            font=dict(size=14, color="#F9FAFB"),
         ),
-        xaxis=dict(automargin=True),
-        yaxis=dict(autorange="reversed", automargin=True),
+        xaxis=dict(automargin=True, tickfont=dict(color="#F9FAFB")),
+        yaxis=dict(autorange="reversed", automargin=True, tickfont=dict(color="#F9FAFB")),
         height=320,
         margin=dict(l=10, r=10, t=44, b=20),
         paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="#1F2937",
+        font=dict(color="#F9FAFB"),
     )
     return fig

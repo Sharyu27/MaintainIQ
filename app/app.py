@@ -57,11 +57,34 @@ def _inject_styles() -> None:
         """
         <style>
         .block-container { padding-top: 1.5rem; padding-bottom: 2rem; }
+        [data-testid="stSidebar"] {
+            background-color: #0B1220;
+            border-right: 1px solid #263445;
+        }
         [data-testid="stMetric"] {
-            background-color: #FFFFFF;
-            border: 1px solid #E2E8F0;
+            background-color: #1F2937;
+            border: 1px solid #263445;
             border-radius: 10px;
             padding: 0.75rem 1rem;
+        }
+        [data-testid="stMetricLabel"] { color: #9CA3AF; }
+        [data-testid="stMetricValue"] { color: #F9FAFB; }
+        [data-testid="stVerticalBlockBorderWrapper"] {
+            background-color: #1F2937;
+            border-color: #263445 !important;
+            border-radius: 10px;
+        }
+        .stButton > button[kind="primary"],
+        [data-testid="stFormSubmitButton"] > button {
+            background-color: #2DD4BF;
+            color: #0B1220;
+            border: none;
+            font-weight: 600;
+        }
+        .stButton > button[kind="primary"]:hover,
+        [data-testid="stFormSubmitButton"] > button:hover {
+            background-color: #14B8A6;
+            color: #0B1220;
         }
         </style>
         """,
