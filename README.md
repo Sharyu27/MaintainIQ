@@ -13,11 +13,15 @@ MaintainIQ/
 ├── notebooks/
 │   ├── 01_eda_phase1.ipynb
 │   ├── 02_eda.ipynb
-│   └── 03_preprocessing.ipynb
+│   ├── 03_preprocessing.ipynb
+│   └── 04_modeling_evaluation.ipynb
 ├── src/
 │   ├── __init__.py
-│   └── preprocessing.py  # Reusable feature engineering & Scikit-learn preprocessing pipeline
-├── models/               # Saved model artifacts (future phases)
+│   ├── preprocessing.py  # Reusable feature engineering & Scikit-learn preprocessing pipeline
+│   └── modeling.py       # Cross-validation, OOF threshold tuning, evaluation & artifact helpers
+├── models/
+│   ├── best_model.joblib # Complete fitted Pipeline (gitignored locally, 5.20 MB)
+│   └── metrics.json      # Saved 5-fold CV, ablation, and test evaluation metrics
 ├── .gitignore
 ├── requirements.txt
 └── README.md
@@ -88,3 +92,22 @@ MaintainIQ/
 - **Pipeline (`build_preprocessor`)**:
   - `OneHotEncoder(handle_unknown="ignore")` for `Type` (`Type_H`, `Type_L`, `Type_M`) and optional `StandardScaler()` for numerical features (`scale_numeric=True` for linear/distance models, `False` for tree-based models), producing 10 transformed features with zero missing values.
   - Fitted strictly on `X_train` only; no resampling applied in Phase 3.
+
+## Phase 4 Summary (`notebooks/04_modeling_evaluation.ipynb` & `src/modeling.py`)
+
+- **5-Fold Stratified CV Comparison (Training Set Only)**:
+  - `DummyClassifier (most_frequent)`: Accuracy `0.9661`, Precision `0.0000`, Recall `0.0000`, F1 `0.0000`, PR-AUC `0.0339`, ROC-AUC `0.5000`
+  - `LogisticRegression (unweighted)`: F1 `0.3694 ± 0.0404`, PR-AUC `0.5027`, ROC-AUC `0.9152`
+  - `LogisticRegression (balanced)`: Recall `0.8231`, Precision `0.1647`, F1 `0.2744`, PR-AUC `0.4835`, ROC-AUC `0.9196`
+  - `DecisionTree (unweighted)`: F1 `0.7501`, PR-AUC `0.5748`, ROC-AUC `0.8686`
+  - `DecisionTree (balanced)`: F1 `0.7385`, PR-AUC `0.5596`, ROC-AUC `0.8523`
+  - **`RandomForest (unweighted)` (Selected)**: Precision **`0.9673`**, Recall **`0.7272`**, F1 **`0.8280`**, PR-AUC **`0.8774`**, ROC-AUC **`0.9762`**
+  - `RandomForest (balanced)`: Precision `0.8875`, Recall `0.7603`, F1 `0.8185`, PR-AUC `0.8671`, ROC-AUC `0.9750`
+- **Feature Engineering Ablation (Training CV Only)**:
+  - Retaining `Temperature Difference [K]` and `Power [W]` improved `RandomForest (unweighted)` CV F1 from `0.6244` → **`0.8280`** and PR-AUC from `0.7720` → **`0.8774`**.
+- **OOF Threshold Selection (Training Set Only, `0.01–0.99`)**:
+  - Selected threshold **`0.39`** (maximizing OOF F1 at `0.8468`, Precision `0.9333`, Recall `0.7749`, reducing missed training failures from `74` to `61` at `0.50` vs. `0.39`).
+- **Final Untouched Test Set Evaluation (`2,000` rows, `68` failures)**:
+  - At default `0.50`: Precision **`0.9464`**, Recall **`0.7794`**, F1 **`0.8548`** (`TN=1929, FP=3, FN=15, TP=53`)
+  - At locked `0.39`: Precision **`0.9344`**, Recall **`0.8382`**, F1 **`0.8837`**, PR-AUC **`0.8769`**, ROC-AUC **`0.9649`** (`TN=1928, FP=4, FN=11, TP=57`)
+- **Top Failure Drivers (CV Permutation Importance, PR-AUC Drop)**: `Torque [Nm]` (`0.7613`), `Rotational speed [rpm]` (`0.5569`), `Air temperature [K]` (`0.4570`), `Process temperature [K]` (`0.3080`), `Tool wear [min]` (`0.2149`), `Type` (`0.0109`).
