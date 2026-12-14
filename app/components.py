@@ -114,7 +114,7 @@ def compute_engineered_preview(inputs: dict[str, Any]) -> tuple[float, float]:
 
 
 def make_risk_gauge(prob: float, threshold: float = 0.39) -> go.Figure:
-    """Create a clean Plotly probability gauge with locked threshold marker."""
+    """Create a compact Plotly probability gauge with locked threshold marker."""
     pct = prob * 100.0
     thr_pct = threshold * 100.0
     bar_color = "#C44E52" if prob >= threshold else "#2E8B57"
@@ -123,63 +123,93 @@ def make_risk_gauge(prob: float, threshold: float = 0.39) -> go.Figure:
         go.Indicator(
             mode="gauge+number",
             value=pct,
-            number={"suffix": "%", "valueformat": ".1f"},
-            title={"text": f"Predicted Failure Probability (Threshold: {thr_pct:.0f}%)", "font": {"size": 15}},
+            number={"suffix": "%", "valueformat": ".2f", "font": {"size": 30}},
+            title={
+                "text": f"Failure Risk Score (Threshold: {thr_pct:.0f}%)",
+                "font": {"size": 14, "color": "#1E293B"},
+            },
             gauge={
-                "axis": {"range": [0, 100], "ticksuffix": "%"},
-                "bar": {"color": bar_color},
+                "axis": {"range": [0, 100], "ticksuffix": "%", "tickfont": {"size": 11}},
+                "bar": {"color": bar_color, "thickness": 0.7},
                 "bgcolor": "#FFFFFF",
+                "borderwidth": 1,
+                "bordercolor": "#E2E8F0",
                 "steps": [
                     {"range": [0, thr_pct], "color": "#E6F4EA"},
                     {"range": [thr_pct, 100], "color": "#FCE8E6"},
                 ],
                 "threshold": {
                     "line": {"color": "#1E293B", "width": 3},
-                    "thickness": 0.8,
+                    "thickness": 0.85,
                     "value": thr_pct,
                 },
             },
         )
     )
-    fig.update_layout(height=270, margin=dict(l=20, r=20, t=50, b=10))
+    fig.update_layout(
+        height=230,
+        margin=dict(l=20, r=20, t=42, b=8),
+        paper_bgcolor="rgba(0,0,0,0)",
+    )
     return fig
 
 
 def make_shap_bar_chart(contrib_df: pd.DataFrame) -> go.Figure:
     """Create a horizontal Plotly bar chart of local SHAP feature contributions."""
     ordered = contrib_df.sort_values("Abs SHAP", ascending=True)
-    colors = ["#C44E52" if v >= 0 else "#1F4E79" for v in ordered["SHAP Value"]]
+    vals = ordered["SHAP Value"].tolist()
+    colors = ["#C44E52" if v >= 0 else "#1F4E79" for v in vals]
+
+    min_v = min(0.0, min(vals))
+    max_v = max(0.0, max(vals))
+    span = max(max_v - min_v, 0.05)
+    pad = span * 0.28
 
     fig = go.Figure(
         go.Bar(
-            x=ordered["SHAP Value"],
+            x=vals,
             y=ordered["Feature"],
             orientation="h",
             marker_color=colors,
-            text=[f"{v:+.4f}" for v in ordered["SHAP Value"]],
+            text=[f"{v:+.4f}" for v in vals],
             textposition="outside",
+            cliponaxis=False,
             hovertemplate=(
                 "<b>%{y}</b><br>"
-                "Feature value: %{customdata:.3f}<br>"
+                "Value: %{customdata:.3f}<br>"
                 "SHAP impact: %{x:+.4f}<extra></extra>"
             ),
             customdata=ordered["Feature Value"],
         )
     )
-    fig.add_vline(x=0, line_width=1.5, line_color="#475569")
+    fig.add_vline(x=0, line_width=1.5, line_color="#64748B")
     fig.update_layout(
-        title="Local SHAP Feature Contributions (Class 1: Machine Failure)",
-        xaxis_title="SHAP Value (Shift in Failure Probability)",
-        yaxis_title="",
-        height=390,
-        margin=dict(l=10, r=45, t=45, b=30),
+        title=dict(
+            text="Local SHAP Contributions (Red = Increases Risk, Blue = Lowers Risk)",
+            font=dict(size=14, color="#1E293B"),
+        ),
+        xaxis=dict(
+            title="SHAP Value (Probability Shift)",
+            range=[min_v - pad, max_v + pad],
+            zeroline=False,
+            gridcolor="#F1F5F9",
+        ),
+        yaxis=dict(title="", automargin=True),
+        height=370,
+        margin=dict(l=10, r=24, t=44, b=28),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="#FFFFFF",
     )
     return fig
 
 
 def make_cv_comparison_chart(cv_rows: list[dict[str, Any]]) -> go.Figure:
     """Create an interactive grouped bar chart comparing 5-fold CV metrics."""
-    df = pd.DataFrame(cv_rows)
+    df = pd.DataFrame(cv_rows).copy()
+    df["display_model"] = df["model"].replace(
+        {"RandomForest (unweighted)": "★ RandomForest (unweighted) [Selected]"}
+    )
+
     fig = go.Figure()
     metrics = [
         ("pr_auc_mean", "PR-AUC", "#1F4E79"),
@@ -191,24 +221,27 @@ def make_cv_comparison_chart(cv_rows: list[dict[str, Any]]) -> go.Figure:
         fig.add_trace(
             go.Bar(
                 name=label,
-                y=df["model"],
+                y=df["display_model"],
                 x=df[col],
                 orientation="h",
                 marker_color=color,
-                text=[f"{v:.3f}" for v in df[col]],
-                textposition="auto",
+                hovertemplate="<b>%{y}</b><br>" + label + ": %{x:.4f}<extra></extra>",
             )
         )
 
     fig.update_layout(
         barmode="group",
-        title="5-Fold Stratified Cross-Validation Comparison (Training Set)",
-        xaxis_title="Mean Score across 5 Folds",
-        xaxis_range=[0, 1.08],
-        yaxis={"autorange": "reversed"},
-        height=460,
+        title=dict(
+            text="5-Fold Stratified Cross-Validation Comparison (Training Set)",
+            font=dict(size=15, color="#1E293B"),
+        ),
+        xaxis=dict(title="Mean Score across 5 Folds", range=[0, 1.05], gridcolor="#F1F5F9"),
+        yaxis=dict(autorange="reversed", automargin=True),
+        height=420,
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-        margin=dict(l=10, r=20, t=70, b=30),
+        margin=dict(l=10, r=20, t=68, b=28),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="#FFFFFF",
     )
     return fig
 
@@ -233,9 +266,14 @@ def make_confusion_matrix_chart(cm: dict[str, int], threshold: float = 0.39) -> 
         )
     )
     fig.update_layout(
-        title=f"Held-Out Test Confusion Matrix (n = {sum(cm.values()):,}, Threshold = {threshold:.2f})",
-        yaxis={"autorange": "reversed"},
-        height=340,
-        margin=dict(l=10, r=10, t=45, b=20),
+        title=dict(
+            text=f"Test Confusion Matrix (n = {sum(cm.values()):,}, Threshold = {threshold:.2f})",
+            font=dict(size=14, color="#1E293B"),
+        ),
+        xaxis=dict(automargin=True),
+        yaxis=dict(autorange="reversed", automargin=True),
+        height=320,
+        margin=dict(l=10, r=10, t=44, b=20),
+        paper_bgcolor="rgba(0,0,0,0)",
     )
     return fig

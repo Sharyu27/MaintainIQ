@@ -52,41 +52,51 @@ def get_metrics() -> dict:
         return json.load(f)
 
 
-def render_overview(metrics: dict) -> None:
-    st.title("MaintainIQ – Predictive Maintenance Dashboard")
+def _inject_styles() -> None:
     st.markdown(
-        "An end-to-end supervised Machine Learning system predicting industrial machine failures "
-        "from sensor telemetry on the **AI4I 2020 Predictive Maintenance Dataset**."
+        """
+        <style>
+        .block-container { padding-top: 1.5rem; padding-bottom: 2rem; }
+        [data-testid="stMetric"] {
+            background-color: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            border-radius: 10px;
+            padding: 0.75rem 1rem;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
     )
+
+
+def render_overview(metrics: dict) -> None:
+    st.title("MaintainIQ – Predictive Maintenance")
+    st.caption("Supervised ML system predicting industrial machine failures from sensor telemetry.")
 
     test_tuned = metrics["test_evaluation_selected_threshold"]
     col1, col2, col3, col4, col5 = st.columns(5)
-    col1.metric("Test F1-Score", f"{test_tuned['f1']:.4f}")
-    col2.metric("Test Recall", f"{test_tuned['recall'] * 100:.2f}%")
-    col3.metric("Test Precision", f"{test_tuned['precision'] * 100:.2f}%")
-    col4.metric("Test PR-AUC", f"{test_tuned['pr_auc']:.4f}")
-    col5.metric("Test ROC-AUC", f"{test_tuned['roc_auc']:.4f}")
+    col1.metric("Test F1-Score", f"{test_tuned['f1'] * 100:.2f}%")
+    col2.metric("Recall", f"{test_tuned['recall'] * 100:.2f}%")
+    col3.metric("Precision", f"{test_tuned['precision'] * 100:.2f}%")
+    col4.metric("PR-AUC", f"{test_tuned['pr_auc']:.4f}")
+    col5.metric("ROC-AUC", f"{test_tuned['roc_auc']:.4f}")
 
-    st.divider()
+    st.markdown("")
     left, right = st.columns(2)
     with left:
-        st.subheader("Dataset Snapshot")
-        st.markdown(
-            "- **Records:** 10,000 observations (8,000 train / 2,000 stratified test)\n"
-            "- **Class Balance:** 9,661 normal (`96.61%`) vs. 339 failures (`3.39%`)\n"
-            "- **Raw Inputs (6):** `Type`, `Air temperature [K]`, `Process temperature [K]`, "
-            "`Rotational speed [rpm]`, `Torque [Nm]`, `Tool wear [min]`\n"
-            "- **Engineered Features (2):** `Temperature Difference [K]` and `Power [W]`"
-        )
+        with st.container(border=True):
+            st.subheader("Dataset Summary")
+            st.markdown(
+                "**AI4I 2020** · 10,000 rows (`8,000` train / `2,000` test)  \n"
+                "Failure rate: **3.39%** (`339` failures) · 6 raw sensors + 2 engineered features"
+            )
     with right:
-        st.subheader("Locked Production Model")
-        st.markdown(
-            f"- **Model:** `{metrics['selected_model']}`\n"
-            f"- **Decision Threshold:** **`{LOCKED_THRESHOLD:.2f}`** (selected via training OOF F1 optimization)\n"
-            "- **Test Confusion Summary (`2,000` rows):** `57` caught failures (`TP`), `11` missed (`FN`), "
-            "`4` false alarms (`FP`), `1,928` true normals (`TN`)\n"
-            "- **Explainability:** Exact `TreeExplainer` SHAP contributions per prediction"
-        )
+        with st.container(border=True):
+            st.subheader("Production Model")
+            st.markdown(
+                f"**Random Forest** (`200` trees) · Threshold: **`{LOCKED_THRESHOLD:.2f}`**  \n"
+                "Test set (`2,000` rows): `57 TP` · `11 FN` · `4 FP` · `1,928 TN`"
+            )
 
 
 def _apply_preset(preset_name: str) -> None:
@@ -101,16 +111,13 @@ def _apply_preset(preset_name: str) -> None:
 
 
 def render_prediction(pipeline, explainer) -> None:
-    st.title("Machine Failure Prediction & SHAP Explanation")
-    st.markdown(
-        f"Enter the six machine sensor readings below. Predictions classify a machine as "
-        f"**Failure Predicted** when predicted probability $\\ge {LOCKED_THRESHOLD:.2f}$."
-    )
+    st.title("Failure Prediction")
+    st.caption(f"Classifies a machine as Failure Predicted when probability ≥ {LOCKED_THRESHOLD:.2f}.")
 
-    # Initialize session state with training-median defaults
     if "input_type" not in st.session_state:
         _apply_preset("Normal Machine")
 
+    st.subheader("Machine Inputs")
     pcol1, pcol2, _ = st.columns([1, 1, 3])
     if pcol1.button("Load Normal Preset", width="stretch"):
         _apply_preset("Normal Machine")
@@ -193,15 +200,14 @@ def render_prediction(pipeline, explainer) -> None:
     if errors:
         return
 
-    # Display engineered feature preview (pipeline computes them internally on raw inputs)
+    st.subheader("Engineered Features")
     temp_diff, power_w = compute_engineered_preview(user_inputs)
     p1, p2 = st.columns(2)
-    p1.metric("Engineered Preview: Temperature Difference", f"{temp_diff:.2f} K")
-    p2.metric("Engineered Preview: Mechanical Power", f"{power_w:,.1f} W")
+    p1.metric("Temperature Difference [K]", f"{temp_diff:.2f} K")
+    p2.metric("Mechanical Power [W]", f"{power_w:,.1f} W")
 
     if submitted or "last_result" not in st.session_state:
         input_df = build_input_dataframe(user_inputs)
-        # Single-pass prediction + SHAP using src/explainability.py
         explanation_result = explain_single_prediction(
             pipeline, input_df, threshold=LOCKED_THRESHOLD, explainer=explainer
         )
@@ -212,34 +218,26 @@ def render_prediction(pipeline, explainer) -> None:
     pred = result["prediction"]
 
     st.divider()
-    res_left, res_right = st.columns([1, 1.25])
+    res_left, res_right = st.columns([1, 1.35])
     with res_left:
+        st.subheader("Prediction Results")
         if pred == 1:
-            st.error(
-                f"**HIGH RISK — FAILURE PREDICTED** (`p = {prob:.4f} >= {LOCKED_THRESHOLD:.2f}`)"
-            )
+            st.error(f"**FAILURE PREDICTED** — Risk: **{prob * 100:.2f}%** (≥ {LOCKED_THRESHOLD * 100:.0f}%)")
         else:
-            st.success(
-                f"**NORMAL OPERATION** (`p = {prob:.4f} < {LOCKED_THRESHOLD:.2f}`)"
-            )
+            st.success(f"**NORMAL OPERATION** — Risk: **{prob * 100:.2f}%** (< {LOCKED_THRESHOLD * 100:.0f}%)")
         st.plotly_chart(make_risk_gauge(prob, LOCKED_THRESHOLD), width="stretch")
         additivity_diff = abs(result["shap_sum_check"] - prob)
         st.caption(
-            f"Base failure expectation: `{result['base_value']:.4f}` | "
-            f"Base + sum(SHAP): `{result['shap_sum_check']:.4f}` "
-            f"(additivity diff: `{additivity_diff:.2e}`). "
-            "Predictions represent model risk estimates learned from historical data, "
-            "not guaranteed real-world outcomes."
+            f"Model risk estimate (not a guaranteed outcome) · Baseline `{result['base_value']:.4f}` · "
+            f"Additivity check `{result['shap_sum_check']:.4f}` (diff `{additivity_diff:.2e}`)."
         )
 
     with res_right:
+        st.subheader("Feature Explanation")
         st.plotly_chart(make_shap_bar_chart(result["contributions"]), width="stretch")
-        st.caption(
-            "SHAP values explain how each feature shifted this model's predicted probability; "
-            "they reflect statistical associations rather than proven physical causation."
-        )
+        st.caption("SHAP shows model probability contributions, not proven physical causation.")
 
-    with st.expander("View Detailed Feature Contributions Table"):
+    with st.expander("Detailed SHAP Contributions Table"):
         display_df = result["contributions"].copy()
         display_df["Feature Value"] = display_df["Feature Value"].round(3)
         display_df["SHAP Value"] = display_df["SHAP Value"].map(lambda x: f"{x:+.4f}")
@@ -248,59 +246,71 @@ def render_prediction(pipeline, explainer) -> None:
 
 
 def render_analytics(metrics: dict) -> None:
-    st.title("Model Evaluation & Global Explainability Analytics")
+    st.title("Model & SHAP Analytics")
+    st.caption("Training cross-validation benchmarks, held-out test results, and global SHAP drivers.")
 
     st.plotly_chart(make_cv_comparison_chart(metrics["cv_comparison"]), width="stretch")
+    st.caption(
+        "★ RandomForest (unweighted) led 5-fold CV (PR-AUC 0.8774, F1 0.8280). "
+        "Adding Temperature Difference and Power raised Random Forest F1 from 0.6244 to 0.8280."
+    )
 
-    c1, c2 = st.columns([1, 1.2])
+    c1, c2 = st.columns([1, 1.3])
     with c1:
         cm = metrics["test_evaluation_selected_threshold"]["confusion_matrix"]
         st.plotly_chart(make_confusion_matrix_chart(cm, LOCKED_THRESHOLD), width="stretch")
+        st.caption("Threshold 0.39 caught 4 extra test failures (53 → 57) with 1 extra false alarm (3 → 4) vs. 0.50.")
     with c2:
-        st.subheader("Key Failure & Modeling Insights")
-        st.markdown(
-            "- **Domain Feature Engineering Impact:** Adding `Temperature Difference [K]` and `Power [W]` "
-            "raised Random Forest 5-fold CV F1 from `0.6244` to `0.8280` and PR-AUC from `0.7720` to `0.8774`.\n"
-            "- **Threshold Tuning (`0.39`):** Chosen purely on training out-of-fold probabilities, catching "
-            "4 additional test failures (`53 → 57`) with only 1 extra false alarm (`3 → 4`) vs. `0.50`.\n"
-            "- **Sensor Failure Patterns:** High `Torque [Nm]`, high `Tool wear [min]`, extreme `Rotational speed [rpm]`, "
-            "and tight `Temperature Difference [K]` are the dominant signals."
-        )
+        bar_path = FIGURES_DIR / "shap_global_bar.png"
+        if bar_path.exists():
+            st.image(str(bar_path), width="stretch")
+            st.caption("Global mean |SHAP| impact on Class 1 (1,000-row stratified training sample).")
 
-    st.divider()
-    st.subheader("Global SHAP Explanations (Training Sample, n = 1,000)")
-    g1, g2 = st.columns(2)
-    bar_path = FIGURES_DIR / "shap_global_bar.png"
     bee_path = FIGURES_DIR / "shap_beeswarm.png"
-    if bar_path.exists():
-        g1.image(str(bar_path), caption="Global Mean |SHAP| Importance (Class 1)", width="stretch")
     if bee_path.exists():
-        g2.image(str(bee_path), caption="SHAP Beeswarm Summary Plot", width="stretch")
+        st.image(str(bee_path), width="stretch")
+        st.caption("SHAP Beeswarm: high Torque, Power, Tool wear, and low Temperature Difference push risk up.")
 
 
 def render_about() -> None:
-    st.title("About MaintainIQ & Model Card")
-    st.markdown(
-        """
-### Architecture & Pipeline
-1. **Inputs (6 Raw Predictors):** `Type` (`L`, `M`, `H`), `Air temperature [K]`, `Process temperature [K]`, `Rotational speed [rpm]`, `Torque [Nm]`, `Tool wear [min]`.
-2. **Preprocessing Pipeline (`src/preprocessing.py`):**
-   - `DomainFeatureEngineer`: Deterministically computes `Temperature Difference [K] = Process - Air` and `Power [W] = Torque × (2π × RPM / 60)`.
-   - `ColumnTransformer`: `OneHotEncoder(handle_unknown="ignore")` on `Type` + passthrough on numeric features for tree-based modeling.
-3. **Classifier:** `RandomForestClassifier(n_estimators=200, random_state=42)` wrapped inside a single Scikit-learn `Pipeline`, evaluated at locked threshold **`0.39`**.
+    st.title("About MaintainIQ")
+    st.caption("Technical summary, methodology, and model limitations.")
 
-### Data Leakage Prevention
-- Identifiers (`UDI`, `Product ID`) and failure-mode outcome indicators (`TWF`, `HDF`, `PWF`, `OSF`, `RNF`) were excluded from predictors.
-- The 80:20 stratified split (`random_state=42`) was performed before any fitting; cross-validation, feature ablation, and OOF threshold selection used training data only.
+    with st.expander("Dataset & Target", expanded=True):
+        st.markdown(
+            "- **Source:** AI4I 2020 Predictive Maintenance Dataset (`10,000` rows, `3.39%` failure rate).\n"
+            "- **Target:** Binary `Machine failure` (`0` = Normal, `1` = Failure).\n"
+            "- **Inputs (6):** `Type` (`L`, `M`, `H`), `Air temperature [K]`, `Process temperature [K]`, "
+            "`Rotational speed [rpm]`, `Torque [Nm]`, `Tool wear [min]`."
+        )
 
-### Limitations
-- Trained on the synthetic **AI4I 2020** industrial milling dataset (`10,000` rows, `3.39%` failure rate); predictions on out-of-distribution machines or sensors are unvalidated.
-- Unpredictable random failures (`RNF`) without sensor precursors remain difficult to detect (`11` false negatives on the `2,000`-row test set).
+    with st.expander("Feature Engineering & Preprocessing"):
+        st.markdown(
+            "- **Engineered Features (`DomainFeatureEngineer`):** `Temperature Difference [K] = Process - Air` "
+            "and `Power [W] = Torque × (2π × RPM / 60)`.\n"
+            "- **Encoding:** `OneHotEncoder(handle_unknown='ignore')` for `Type`; numeric features passed through unscaled for tree models."
+        )
 
-### Technical Stack
-- **Python 3.12** | **Pandas & NumPy** | **Scikit-learn** | **SHAP (`TreeExplainer`)** | **Plotly** | **Streamlit**
-"""
-    )
+    with st.expander("Model Architecture, Threshold & Evaluation"):
+        st.markdown(
+            "- **Model:** `RandomForestClassifier(n_estimators=200, random_state=42)` wrapped in a Scikit-learn `Pipeline`.\n"
+            f"- **Threshold (`{LOCKED_THRESHOLD:.2f}`):** Selected from training out-of-fold probabilities to maximize F1 (`0.8468`).\n"
+            "- **Evaluation:** 5-fold `StratifiedKFold` CV (`PR-AUC`, `F1`, `Recall`, `Precision`, `ROC-AUC`), evaluated once on the `2,000`-row test set."
+        )
+
+    with st.expander("Leakage Prevention & SHAP Explainability"):
+        st.markdown(
+            "- **Leakage Prevention:** Identifiers (`UDI`, `Product ID`) and failure-mode columns (`TWF`, `HDF`, `PWF`, `OSF`, `RNF`) excluded; "
+            "80:20 stratified split performed before any fitting.\n"
+            "- **SHAP:** Exact `TreeExplainer` class-1 probability contributions via `src/explainability.py`."
+        )
+
+    with st.expander("Limitations & Stack"):
+        st.markdown(
+            "- Trained on synthetic AI4I 2020 milling data; out-of-distribution generalization is unvalidated.\n"
+            "- Random failures (`RNF`) without sensor precursors remain difficult to detect (`11` FN on test set).\n"
+            "- **Stack:** Python 3.12 · Pandas · NumPy · Scikit-learn · SHAP · Plotly · Streamlit."
+        )
 
 
 def main() -> None:
@@ -310,6 +320,7 @@ def main() -> None:
         layout="wide",
         initial_sidebar_state="expanded",
     )
+    _inject_styles()
 
     pipeline, explainer = get_model_and_explainer()
     metrics = get_metrics()
