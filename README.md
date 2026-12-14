@@ -14,11 +14,15 @@ MaintainIQ/
 │   ├── 01_eda_phase1.ipynb
 │   ├── 02_eda.ipynb
 │   ├── 03_preprocessing.ipynb
-│   └── 04_modeling_evaluation.ipynb
+│   ├── 04_modeling_evaluation.ipynb
+│   └── 05_shap_explainability.ipynb
+├── reports/
+│   └── figures/          # Saved SHAP global and local explanation plots
 ├── src/
 │   ├── __init__.py
 │   ├── preprocessing.py  # Reusable feature engineering & Scikit-learn preprocessing pipeline
-│   └── modeling.py       # Cross-validation, OOF threshold tuning, evaluation & artifact helpers
+│   ├── modeling.py       # Cross-validation, OOF threshold tuning, evaluation & artifact helpers
+│   └── explainability.py # Reusable TreeExplainer SHAP helpers for global & local explanations
 ├── models/
 │   ├── best_model.joblib # Complete fitted Pipeline (gitignored locally, 5.20 MB)
 │   └── metrics.json      # Saved 5-fold CV, ablation, and test evaluation metrics
@@ -27,20 +31,20 @@ MaintainIQ/
 └── README.md
 ```
 
-## Setup Instructions (Phase 1)
+## Setup Instructions
 
 1. **Create and activate the Python 3.12 virtual environment**:
    ```powershell
    & "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" -m venv .venv
    .\.venv\Scripts\Activate.ps1
    ```
-2. **Install Phase 1 dependencies**:
+2. **Install all project dependencies (Phases 1–5)**:
    ```powershell
    pip install -r requirements.txt
    ```
-3. **Run the Phase 1 notebook**:
+3. **Launch Jupyter notebooks**:
    ```powershell
-   jupyter notebook notebooks/01_eda_phase1.ipynb
+   jupyter notebook
    ```
 
 ## Dataset Source
@@ -111,3 +115,19 @@ MaintainIQ/
   - At default `0.50`: Precision **`0.9464`**, Recall **`0.7794`**, F1 **`0.8548`** (`TN=1929, FP=3, FN=15, TP=53`)
   - At locked `0.39`: Precision **`0.9344`**, Recall **`0.8382`**, F1 **`0.8837`**, PR-AUC **`0.8769`**, ROC-AUC **`0.9649`** (`TN=1928, FP=4, FN=11, TP=57`)
 - **Top Failure Drivers (CV Permutation Importance, PR-AUC Drop)**: `Torque [Nm]` (`0.7613`), `Rotational speed [rpm]` (`0.5569`), `Air temperature [K]` (`0.4570`), `Process temperature [K]` (`0.3080`), `Tool wear [min]` (`0.2149`), `Type` (`0.0109`).
+
+## Phase 5 Summary (`notebooks/05_shap_explainability.ipynb` & `src/explainability.py`)
+
+- **Setup**: Uses `shap==0.54.1` (`TreeExplainer` on `RandomForestClassifier`, slicing positive class `1` = Machine failure) with the locked Phase 4 pipeline (`models/best_model.joblib`, threshold `0.39`)—no retraining or tuning.
+- **Additivity Check**: Verified across a 1,000-row stratified sample from `X_train_raw` (`34` failures, `3.40%`): `base_value + sum(SHAP)` matches `predict_proba` with max absolute difference **`4.22e-15`** (`base_value = 0.0337`).
+- **Global Feature Importance (`mean(|SHAP|)` for class `1`)**:
+  1. `Rotational speed [rpm]` (`0.0184`)
+  2. `Tool wear [min]` (`0.0170`)
+  3. `Power [W]` (`0.0154`)
+  4. `Temperature Difference [K]` (`0.0147`)
+  5. `Torque [Nm]` (`0.0147`)
+  - Followed by `Air temperature [K]` (`0.0058`), `Process temperature [K]` (`0.0028`), and `Type_L/M/H` (`0.0014` / `0.0007` / `0.0004`).
+- **Local Test Explanations (`reports/figures/`)**:
+  - **Caught Failure (Test Row 17, `p = 0.7400`)**: Driven upward by tight `Temperature Difference [K] = 8.4 K` (`+0.3459`) and `Rotational speed [rpm] = 1363` (`+0.3064`).
+  - **Normal Machine (Test Row 0, `p = 0.0150`)**: Kept low by `Tool wear [min] = 153` (`-0.0614`), `Temperature Difference [K] = 9.3 K` (`-0.0316`), and `Air temperature [K] = 300.5 K` (`-0.0236`).
+  - **Missed Failure (Test Row 121, `p = 0.0000`)**: Sensor values (`Torque = 25.6 Nm`, `Speed = 1871 rpm`, `Temp Diff = 11.1 K`) resemble normal operation.
