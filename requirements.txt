@@ -7,3 +7,6 @@ ipykernel
 # Phase 2 dependencies (EDA & visualization)
 matplotlib
 seaborn
+
+# Phase 3 dependencies (preprocessing & pipelines)
+scikit-learn
