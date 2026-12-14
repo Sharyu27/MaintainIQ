@@ -1,17 +1,15 @@
-# Phase 1 dependencies
+# Core data & visualization runtime dependencies
 pandas==3.1.2
 numpy==2.5.5
-jupyter==1.1.1
-ipykernel==7.4.0
-
-# Phase 2 dependencies (EDA & visualization)
 matplotlib==3.11.2
 seaborn==0.13.2
+plotly==7.2.0
 
-# Phase 3 & 4 dependencies (preprocessing, modeling & artifacts)
+# Preprocessing, modeling & explainability runtime dependencies
 scikit-learn==1.10.0
 scipy==1.18.1
 joblib==1.6.0
-
-# Phase 5 dependencies (explainability)
 shap==0.54.1
+
+# Web application
+streamlit==1.68.0

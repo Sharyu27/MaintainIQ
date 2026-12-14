@@ -6,7 +6,12 @@ An end-to-end Machine Learning project to predict industrial machine failure (`0
 
 ```text
 MaintainIQ/
-├── app/                  # Streamlit application (to be added in application phase)
+├── .streamlit/
+│   └── config.toml       # Streamlit UI theme configuration
+├── app/
+│   ├── __init__.py
+│   ├── app.py            # Streamlit dashboard entry point
+│   └── components.py     # Reusable validation, presets, and Plotly charts
 ├── data/
 │   ├── processed/        # Stratified raw train/test splits (X_train_raw, X_test_raw, y_train, y_test)
 │   └── raw/              # Original downloaded AI4I 2020 CSV (read-only)
@@ -24,10 +29,11 @@ MaintainIQ/
 │   ├── modeling.py       # Cross-validation, OOF threshold tuning, evaluation & artifact helpers
 │   └── explainability.py # Reusable TreeExplainer SHAP helpers for global & local explanations
 ├── models/
-│   ├── best_model.joblib # Complete fitted Pipeline (gitignored locally, 5.20 MB)
+│   ├── best_model.joblib # Complete fitted Pipeline (5.20 MB, tracked for deployment)
 │   └── metrics.json      # Saved 5-fold CV, ablation, and test evaluation metrics
 ├── .gitignore
-├── requirements.txt
+├── requirements.txt      # Runtime & Streamlit deployment dependencies
+├── requirements-dev.txt  # Includes runtime deps + Jupyter/ipykernel for local notebooks
 └── README.md
 ```
 
@@ -38,14 +44,28 @@ MaintainIQ/
    & "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" -m venv .venv
    .\.venv\Scripts\Activate.ps1
    ```
-2. **Install all project dependencies (Phases 1–5)**:
+2. **Install dependencies**:
+   - For **running the Streamlit app / deployment** (runtime dependencies only):
+     ```powershell
+     pip install -r requirements.txt
+     ```
+   - For **local development & running notebooks** (includes `jupyter` and `ipykernel`):
+     ```powershell
+     pip install -r requirements-dev.txt
+     ```
+3. **Run the Streamlit application locally**:
    ```powershell
-   pip install -r requirements.txt
+   streamlit run app/app.py
    ```
-3. **Launch Jupyter notebooks**:
+4. **Launch Jupyter notebooks** (if using `requirements-dev.txt`):
    ```powershell
    jupyter notebook
    ```
+
+### Streamlit Community Cloud Deployment
+- **Repository**: `Sharyu27/MaintainIQ` (`master` branch)
+- **Main file path**: `app/app.py`
+- **Python version**: Select **Python 3.12** in Streamlit Cloud Advanced Settings to match `scikit-learn==1.10.0` and `models/best_model.joblib`.
 
 ## Dataset Source
 
@@ -131,3 +151,11 @@ MaintainIQ/
   - **Caught Failure (Test Row 17, `p = 0.7400`)**: Driven upward by tight `Temperature Difference [K] = 8.4 K` (`+0.3459`) and `Rotational speed [rpm] = 1363` (`+0.3064`).
   - **Normal Machine (Test Row 0, `p = 0.0150`)**: Kept low by `Tool wear [min] = 153` (`-0.0614`), `Temperature Difference [K] = 9.3 K` (`-0.0316`), and `Air temperature [K] = 300.5 K` (`-0.0236`).
   - **Missed Failure (Test Row 121, `p = 0.0000`)**: Sensor values (`Torque = 25.6 Nm`, `Speed = 1871 rpm`, `Temp Diff = 11.1 K`) resemble normal operation.
+
+## Phase 6 Summary (`app/app.py` & `app/components.py`)
+
+- **Interactive Dashboard**: Built with **Streamlit (`1.68.0`)** and **Plotly (`7.2.0`)**, featuring four sidebar sections:
+  1. **Overview**: Dataset summary and final held-out test KPIs from `models/metrics.json`.
+  2. **Failure Prediction & SHAP Explanation**: Six-sensor input form with Normal/High-Risk presets, input validation, out-of-range warnings, engineered feature preview (`Temperature Difference [K]`, `Power [W]`), probability gauge (`>= 0.39` threshold), and live class-1 SHAP explanations via `src/explainability.py`.
+  3. **Analytics**: Interactive 5-fold CV comparison chart, test confusion matrix (`TN=1928, FP=4, FN=11, TP=57`), and global SHAP summary plots (`reports/figures/`).
+  4. **About**: Model card, leakage-prevention summary, limitations, and stack.
