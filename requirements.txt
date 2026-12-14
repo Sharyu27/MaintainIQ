@@ -3,3 +3,7 @@ pandas
 numpy
 jupyter
 ipykernel
+
+# Phase 2 dependencies (EDA & visualization)
+matplotlib
+seaborn
